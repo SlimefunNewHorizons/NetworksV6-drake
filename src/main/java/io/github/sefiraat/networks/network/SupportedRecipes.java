@@ -9,7 +9,9 @@ import lombok.experimental.UtilityClass;
 import org.bukkit.inventory.ItemStack;
 
 import javax.annotation.Nonnull;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -61,6 +63,20 @@ public final class SupportedRecipes {
         }
 
         return Optional.empty();
+    }
+
+    /**
+     * All recipe outputs matching the grid, in registry order (first entry equals {@link #findRecipe}).
+     */
+    @Nonnull
+    public static List<ItemStack> findRecipes(@Nonnull ItemStack[] input) {
+        final List<ItemStack> outputs = new ArrayList<>();
+        for (Map.Entry<ItemStack[], ItemStack> entry : RECIPES.entrySet()) {
+            if (testRecipe(input, entry.getKey())) {
+                outputs.add(new ItemStack(entry.getValue()));
+            }
+        }
+        return outputs;
     }
 
     public static void addRecipe(@Nonnull ItemStack[] input, @Nonnull ItemStack output) {
