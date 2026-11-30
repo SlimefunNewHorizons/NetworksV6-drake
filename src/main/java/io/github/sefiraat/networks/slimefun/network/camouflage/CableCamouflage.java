@@ -65,8 +65,9 @@ public final class CableCamouflage {
         if (item == null || item.getType().isAir()) {
             return false;
         }
-        // No permitir camuflar con items especiales de Slimefun
-        if (SlimefunItem.getByItem(item) != null) {
+        // Only the Material is stored, so any item carrying data (Slimefun items, protection
+        // blocks, renamed or tagged blocks) would come back as a plain block.
+        if (!item.isSimilar(new ItemStack(item.getType())) || SlimefunItem.getByItem(item) != null) {
             return false;
         }
         return allowed(item.getType());
