@@ -15,6 +15,7 @@ import org.bukkit.inventory.ItemStack;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.Collection;
 
 /**
  * Evita dupes al mover items desde menús externos hacia la red (#240, #235 y similares).
@@ -141,6 +142,60 @@ public final class NetworkTransportUtils {
 
         stack.setAmount(leftover.getAmount());
         return leftover;
+    }
+
+    /**
+     * Inserta en las celdas como un cofre vanilla: primero completa los stacks parciales iguales
+     * de todas las celdas y solo despues ocupa huecos, sin pasar del tamano maximo del stack.
+     * BlockMenu#pushItem metia todo en el primer hueco aunque mas adelante hubiera un stack
+     * parcial del mismo item, y los items (estrellas, slime...) quedaban en stacks sueltos.
+     * Lo que no cabe se queda en {@code stack}.
+     */
+    public static void pushIntoCells(
+            @Nonnull Collection<BlockMenu> cells,
+            @Nonnull ItemStack stack,
+            int... slots) {
+        if (stack.getType() == Material.AIR || stack.getAmount() <= 0) {
+            stack.setAmount(0);
+            return;
+        }
+
+        final int max = stack.getMaxStackSize();
+        for (BlockMenu cell : cells) {
+            for (int slot : slots) {
+                if (stack.getAmount() <= 0) {
+                    return;
+                }
+                final ItemStack existing = cell.getItemInSlot(slot);
+                if (isEmpty(existing) || existing.getAmount() >= max || !existing.isSimilar(stack)) {
+                    continue;
+                }
+                final int moved = Math.min(max - existing.getAmount(), stack.getAmount());
+                existing.setAmount(existing.getAmount() + moved);
+                stack.setAmount(stack.getAmount() - moved);
+                cell.markDirty();
+            }
+        }
+
+        for (BlockMenu cell : cells) {
+            for (int slot : slots) {
+                if (stack.getAmount() <= 0) {
+                    return;
+                }
+                if (!isEmpty(cell.getItemInSlot(slot))) {
+                    continue;
+                }
+                final ItemStack placed = stack.clone();
+                placed.setAmount(Math.min(max, stack.getAmount()));
+                cell.replaceExistingItem(slot, placed);
+                stack.setAmount(stack.getAmount() - placed.getAmount());
+                cell.markDirty();
+            }
+        }
+    }
+
+    private static boolean isEmpty(@Nullable ItemStack stack) {
+        return stack == null || stack.getType() == Material.AIR || stack.getAmount() <= 0;
     }
 
     public static boolean pushIntoMenuOrReturn(
