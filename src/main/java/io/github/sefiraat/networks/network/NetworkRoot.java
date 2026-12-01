@@ -1578,19 +1578,16 @@ public class NetworkRoot extends NetworkNode {
             // </editor-fold>
         }
 
-        for (BlockMenu blockMenu : getCellMenus()) {
-            blockMenu.markDirty();
-            NetworkTransportUtils.pushIntoMenu(blockMenu, incoming, CELL_AVAILABLE_SLOTS);
-            if (incoming.getAmount() == 0) {
-                // Netex - Reduce start
-                uncontrolAccessInput(accessor);
-                // Netex - Reduce end
-                // Netex - Record start
-                tryRecord(accessor, beforeItemStack, 0);
-                tryRecordInput(accessor, before - incoming.getAmount());
-                // Netex - Record end
-                return;
-            }
+        NetworkTransportUtils.pushIntoCells(getCellMenus(), incoming, CELL_AVAILABLE_SLOTS);
+        if (incoming.getAmount() == 0) {
+            // Netex - Reduce start
+            uncontrolAccessInput(accessor);
+            // Netex - Reduce end
+            // Netex - Record start
+            tryRecord(accessor, beforeItemStack, 0);
+            tryRecordInput(accessor, before - incoming.getAmount());
+            // Netex - Record end
+            return;
         }
 
         // Netex - Reduce start
@@ -1754,12 +1751,6 @@ public class NetworkRoot extends NetworkNode {
             }
         }
 
-        for (BlockMenu blockMenu : getCellMenus()) {
-            blockMenu.markDirty();
-            NetworkTransportUtils.pushIntoMenu(blockMenu, incoming, CELL_AVAILABLE_SLOTS);
-            if (incoming.getAmount() == 0) {
-                return;
-            }
-        }
+        NetworkTransportUtils.pushIntoCells(getCellMenus(), incoming, CELL_AVAILABLE_SLOTS);
     }
 }
