@@ -90,11 +90,14 @@ public class NetworkPusher extends NetworkDirectional {
             final ItemStack clone = testItem.clone();
             clone.setAmount(1);
 
-            int[] slots = NetworkTransportUtils.getTransportSlots(targetMenu, ItemTransportFlow.INSERT, clone);
             int pushedForSlot = 0;
             final int MAX_PUSH_PER_SLOT = 256;
 
             while (pushedForSlot < MAX_PUSH_PER_SLOT) {
+                final int[] slots = NetworkTransportUtils.getTransportSlots(targetMenu, ItemTransportFlow.INSERT, clone);
+                if (slots.length == 0) {
+                    break;
+                }
                 final int insertionCapacity = getInsertionCapacity(targetMenu, slots, clone);
                 if (insertionCapacity <= 0) {
                     break;

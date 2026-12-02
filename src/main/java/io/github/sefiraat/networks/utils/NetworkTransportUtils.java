@@ -222,8 +222,10 @@ public final class NetworkTransportUtils {
     }
 
     /**
-     * Resuelve slots de transporte con compatibilidad para presets antiguos.
-     * Algunos addons solo sobreescriben el metodo simple por flow; el overload con menu/item puede devolver vacio.
+     * Resolves transport slots while preserving explicit empty-array rejections from item-aware
+     * presets (e.g., slot-role machines returning {@code new int[0]} when a material's slots are
+     * full or already consumed). {@code BlockMenuPreset}'s 3-arg overload already delegates to the
+     * 1-arg overload by default, so falling back is only safe when the 3-arg result is {@code null}.
      */
     @Nonnull
     public static int[] getTransportSlots(
@@ -231,7 +233,7 @@ public final class NetworkTransportUtils {
             @Nonnull ItemTransportFlow flow,
             @Nullable ItemStack stack) {
         int[] slots = menu.getPreset().getSlotsAccessedByItemTransport(menu, flow, stack);
-        if (slots == null || slots.length == 0) {
+        if (slots == null) {
             slots = menu.getPreset().getSlotsAccessedByItemTransport(flow);
         }
         return slots == null ? EMPTY_SLOTS : slots;
