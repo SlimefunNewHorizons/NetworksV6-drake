@@ -56,6 +56,10 @@ public class NetworkRoot extends NetworkNode {
             new ConcurrentHashMap<>();
     public static final Map<Location, Long> controlledAccessInputHistory = new ConcurrentHashMap<>();
     public static final Map<Location, Long> controlledAccessOutputHistory = new ConcurrentHashMap<>();
+    private static final Map<Location, Map<String, Integer>> transportMissInputByItem = new ConcurrentHashMap<>();
+    private static final Map<Location, Map<String, Integer>> transportMissOutputByItem = new ConcurrentHashMap<>();
+    private static final Map<Location, Map<String, Long>> controlledAccessInputByItem = new ConcurrentHashMap<>();
+    private static final Map<Location, Map<String, Long>> controlledAccessOutputByItem = new ConcurrentHashMap<>();
 
     /** Clears adaptive runtime history before a plugin reload or server restart. */
     public static void clearRuntimeHistory() {
@@ -65,6 +69,10 @@ public class NetworkRoot extends NetworkNode {
         transportMissOutputHistory.clear();
         controlledAccessInputHistory.clear();
         controlledAccessOutputHistory.clear();
+        transportMissInputByItem.clear();
+        transportMissOutputByItem.clear();
+        controlledAccessInputByItem.clear();
+        controlledAccessOutputByItem.clear();
     }
     @Getter
     private final NetworkThroughputTracker throughput = new NetworkThroughputTracker();
@@ -434,6 +442,12 @@ public class NetworkRoot extends NetworkNode {
         persistentAccessHistory.remove(location);
         transportMissInputHistory.remove(location);
         transportMissOutputHistory.remove(location);
+        controlledAccessInputHistory.remove(location);
+        controlledAccessOutputHistory.remove(location);
+        transportMissInputByItem.remove(location);
+        transportMissOutputByItem.remove(location);
+        controlledAccessInputByItem.remove(location);
+        controlledAccessOutputByItem.remove(location);
     }
 
     /**
@@ -1175,7 +1189,7 @@ public class NetworkRoot extends NetworkNode {
             return null;
         }
 
-        if (!allowAccessOutput(accessor)) {
+        if (!allowAccessOutput(accessor, request.getItemStack())) {
             return null;
         }
 
@@ -1222,7 +1236,7 @@ public class NetworkRoot extends NetworkNode {
 
                     if (request.getAmount() <= preserveAmount) {
                         // Netex - Reduce start
-                        uncontrolAccessOutput(accessor);
+                        uncontrolAccessOutput(accessor, request.getItemStack());
                         // Netex - Reduce end
                         stackToReturn.setAmount(stackToReturn.getAmount() + request.getAmount());
                         fetched.setAmount(fetched.getAmount() - request.getAmount());
@@ -1279,7 +1293,7 @@ public class NetworkRoot extends NetworkNode {
 
             if (request.getAmount() <= preserveAmount) {
                 // Netex - Reduce start
-                uncontrolAccessOutput(accessor);
+                uncontrolAccessOutput(accessor, request.getItemStack());
                 // Netex - Reduce end
                 stackToReturn.setAmount(stackToReturn.getAmount() + request.getAmount());
                 fetched.setAmount(fetched.getAmount() - request.getAmount());
@@ -1321,7 +1335,7 @@ public class NetworkRoot extends NetworkNode {
 
                 if (request.getAmount() <= itemStack.getAmount()) {
                     // Netex - Reduce start
-                    uncontrolAccessOutput(accessor);
+                    uncontrolAccessOutput(accessor, request.getItemStack());
                     // Netex - Reduce end
                     // We can't take more than this stack. Level to request amount, remove items and then return
                     stackToReturn.setAmount(stackToReturn.getAmount() + request.getAmount());
@@ -1370,7 +1384,7 @@ public class NetworkRoot extends NetworkNode {
 
                 if (request.getAmount() <= itemStack.getAmount()) {
                     // Netex - Reduce start
-                    uncontrolAccessOutput(accessor);
+                    uncontrolAccessOutput(accessor, request.getItemStack());
                     // Netex - Reduce end
                     stackToReturn.setAmount(stackToReturn.getAmount() + request.getAmount());
                     final int remaining = itemStack.getAmount() - request.getAmount();
@@ -1419,7 +1433,7 @@ public class NetworkRoot extends NetworkNode {
 
                 if (request.getAmount() <= itemStack.getAmount()) {
                     // Netex - Reduce start
-                    uncontrolAccessOutput(accessor);
+                    uncontrolAccessOutput(accessor, request.getItemStack());
                     // Netex - Reduce end
                     // We can't take more than this stack. Level to request amount, remove items and then return
                     stackToReturn.setAmount(stackToReturn.getAmount() + request.getAmount());
@@ -1444,12 +1458,12 @@ public class NetworkRoot extends NetworkNode {
         }
 
         if (stackToReturn == null || stackToReturn.getAmount() == 0) {
-            addTransportOutputMiss(accessor);
+            addTransportOutputMiss(accessor, request.getItemStack());
             return null;
         }
 
         // Netex - Reduce start
-        uncontrolAccessOutput(accessor);
+        uncontrolAccessOutput(accessor, request.getItemStack());
         // Netex - Reduce end
         // Netex - Record start
         tryRecord(accessor, request);
@@ -1473,7 +1487,7 @@ public class NetworkRoot extends NetworkNode {
     }
 
     public synchronized void addItemStack0(@NotNull Location accessor, @NotNull ItemStack incoming) {
-        if (!allowAccessInput(accessor)) {
+        if (!allowAccessInput(accessor, incoming)) {
             return;
         }
 
@@ -1505,7 +1519,7 @@ public class NetworkRoot extends NetworkNode {
                         // All distributed, can escape
                         if (incoming.getAmount() == 0) {
                             // Netex - Reduce start
-                            uncontrolAccessInput(accessor);
+                            uncontrolAccessInput(accessor, incoming);
                             // Netex - Reduce end
                             // Netex - Record start
                             tryRecord(accessor, beforeItemStack, 0);
@@ -1542,7 +1556,7 @@ public class NetworkRoot extends NetworkNode {
             blockMenu.markDirty();
             NetworkTransportUtils.pushIntoMenu(blockMenu, incoming, getGreedyBlockSlots(blockMenu));
             if (incoming.getAmount() == 0) {
-                uncontrolAccessInput(accessor);
+                uncontrolAccessInput(accessor, incoming);
                 tryRecord(accessor, beforeItemStack, 0);
                 tryRecordInput(accessor, before - incoming.getAmount());
                 return;
@@ -1566,7 +1580,7 @@ public class NetworkRoot extends NetworkNode {
                 // All distributed, can escape
                 if (incoming.getAmount() == 0) {
                     // Netex - Reduce start
-                    uncontrolAccessInput(accessor);
+                    uncontrolAccessInput(accessor, incoming);
                     // Netex - Reduce end
                     // Netex - Record start
                     tryRecord(accessor, beforeItemStack, 0);
@@ -1581,7 +1595,7 @@ public class NetworkRoot extends NetworkNode {
         NetworkTransportUtils.pushIntoCells(getCellMenus(), incoming, CELL_AVAILABLE_SLOTS);
         if (incoming.getAmount() == 0) {
             // Netex - Reduce start
-            uncontrolAccessInput(accessor);
+            uncontrolAccessInput(accessor, incoming);
             // Netex - Reduce end
             // Netex - Record start
             tryRecord(accessor, beforeItemStack, 0);
@@ -1592,10 +1606,10 @@ public class NetworkRoot extends NetworkNode {
 
         // Netex - Reduce start
         if (before == incoming.getAmount()) {
-            // No item moved, limit the accessor
-            addTransportInputMiss(accessor);
+            // No item moved, limit the accessor for this item only
+            addTransportInputMiss(accessor, incoming);
         } else {
-            uncontrolAccessInput(accessor);
+            uncontrolAccessInput(accessor, incoming);
         }
         // Netex - Reduce end
         // Netex - Record start
@@ -1645,6 +1659,36 @@ public class NetworkRoot extends NetworkNode {
     }
 
 
+    static String transportItemKey(@Nullable ItemStack item) {
+        if (item == null || item.getType() == Material.AIR) {
+            return "AIR";
+        }
+        final String base = item.getType().name();
+        if (!item.hasItemMeta()) {
+            return base;
+        }
+        try {
+            final SlimefunItem sfItem = SlimefunItem.getByItem(item);
+            if (sfItem != null) {
+                return base + "|sf:" + sfItem.getId();
+            }
+        } catch (Throwable ignored) {
+            // Slimefun may not be bootstrapped in unit tests
+        }
+        final var meta = item.getItemMeta();
+        if (meta == null) {
+            return base;
+        }
+        final StringBuilder key = new StringBuilder(base);
+        if (meta.hasDisplayName()) {
+            key.append("|n:").append(meta.getDisplayName());
+        }
+        if (meta.hasCustomModelData()) {
+            key.append("|cmd:").append(meta.getCustomModelData());
+        }
+        return key.toString();
+    }
+
     public boolean allowAccessInput(@NotNull Location accessor) {
         Long lastTime = controlledAccessInputHistory.get(accessor);
         if (lastTime == null) {
@@ -1654,6 +1698,18 @@ public class NetworkRoot extends NetworkNode {
         }
     }
 
+    public boolean allowAccessInput(@NotNull Location accessor, @Nullable ItemStack item) {
+        if (!allowAccessInput(accessor)) {
+            return false;
+        }
+        final Map<String, Long> perItem = controlledAccessInputByItem.get(accessor);
+        if (perItem == null) {
+            return true;
+        }
+        final Long lastTime = perItem.get(transportItemKey(item));
+        return lastTime == null || System.currentTimeMillis() - lastTime > reduceMs;
+    }
+
     public boolean allowAccessOutput(@NotNull Location accessor) {
         Long lastTime = controlledAccessOutputHistory.get(accessor);
         if (lastTime == null) {
@@ -1661,6 +1717,18 @@ public class NetworkRoot extends NetworkNode {
         } else {
             return System.currentTimeMillis() - lastTime > reduceMs;
         }
+    }
+
+    public boolean allowAccessOutput(@NotNull Location accessor, @Nullable ItemStack item) {
+        if (!allowAccessOutput(accessor)) {
+            return false;
+        }
+        final Map<String, Long> perItem = controlledAccessOutputByItem.get(accessor);
+        if (perItem == null) {
+            return true;
+        }
+        final Long lastTime = perItem.get(transportItemKey(item));
+        return lastTime == null || System.currentTimeMillis() - lastTime > reduceMs;
     }
 
     public void addTransportInputMiss(@NotNull Location location) {
@@ -1674,6 +1742,20 @@ public class NetworkRoot extends NetworkNode {
         });
     }
 
+    public void addTransportInputMiss(@NotNull Location location, @Nullable ItemStack item) {
+        final String key = transportItemKey(item);
+        transportMissInputByItem.computeIfAbsent(location, ignored -> new ConcurrentHashMap<>())
+                .merge(key, 1, (a, b) -> {
+                    if (a + b > transportMissThreshold) {
+                        controlledAccessInputByItem.computeIfAbsent(location, ignored -> new ConcurrentHashMap<>())
+                                .put(key, System.currentTimeMillis());
+                        return transportMissThreshold;
+                    } else {
+                        return a + b;
+                    }
+                });
+    }
+
     public void addTransportOutputMiss(@NotNull Location location) {
         transportMissOutputHistory.merge(location, 1, (a, b) -> {
             if (a + b > transportMissThreshold) {
@@ -1683,6 +1765,20 @@ public class NetworkRoot extends NetworkNode {
                 return a + b;
             }
         });
+    }
+
+    public void addTransportOutputMiss(@NotNull Location location, @Nullable ItemStack item) {
+        final String key = transportItemKey(item);
+        transportMissOutputByItem.computeIfAbsent(location, ignored -> new ConcurrentHashMap<>())
+                .merge(key, 1, (a, b) -> {
+                    if (a + b > transportMissThreshold) {
+                        controlledAccessOutputByItem.computeIfAbsent(location, ignored -> new ConcurrentHashMap<>())
+                                .put(key, System.currentTimeMillis());
+                        return transportMissThreshold;
+                    } else {
+                        return a + b;
+                    }
+                });
     }
 
     public void reduceTransportInputMiss(@NotNull Location location) {
@@ -1703,12 +1799,40 @@ public class NetworkRoot extends NetworkNode {
 
     public void uncontrolAccessInput(@NotNull Location accessor) {
         controlledAccessInputHistory.remove(accessor);
+        controlledAccessInputByItem.remove(accessor);
+        transportMissInputByItem.remove(accessor);
         reduceTransportInputMiss(accessor);
+    }
+
+    public void uncontrolAccessInput(@NotNull Location accessor, @Nullable ItemStack item) {
+        final String key = transportItemKey(item);
+        final Map<String, Long> perItem = controlledAccessInputByItem.get(accessor);
+        if (perItem != null) {
+            perItem.remove(key);
+        }
+        final Map<String, Integer> misses = transportMissInputByItem.get(accessor);
+        if (misses != null) {
+            misses.merge(key, -1, (a, b) -> Math.max(a + b, 0));
+        }
     }
 
     public void uncontrolAccessOutput(@NotNull Location accessor) {
         controlledAccessOutputHistory.remove(accessor);
+        controlledAccessOutputByItem.remove(accessor);
+        transportMissOutputByItem.remove(accessor);
         reduceTransportOutputMiss(accessor);
+    }
+
+    public void uncontrolAccessOutput(@NotNull Location accessor, @Nullable ItemStack item) {
+        final String key = transportItemKey(item);
+        final Map<String, Long> perItem = controlledAccessOutputByItem.get(accessor);
+        if (perItem != null) {
+            perItem.remove(key);
+        }
+        final Map<String, Integer> misses = transportMissOutputByItem.get(accessor);
+        if (misses != null) {
+            misses.merge(key, -1, (a, b) -> Math.max(a + b, 0));
+        }
     }
 
     public int getCellsSize() {

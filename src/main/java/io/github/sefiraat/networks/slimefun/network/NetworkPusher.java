@@ -115,6 +115,7 @@ public class NetworkPusher extends NetworkDirectional {
                 final int insertedAmount = leftover == null ? retrievedAmount : retrievedAmount - leftover.getAmount();
 
                 if (leftover != null && leftover.getAmount() > 0) {
+                    definition.getNode().getRoot().uncontrolAccessInput(blockMenu.getLocation(), leftover);
                     definition.getNode().getRoot().addItemStack0(blockMenu.getLocation(), leftover);
                 }
 
