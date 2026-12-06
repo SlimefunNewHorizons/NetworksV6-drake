@@ -30,6 +30,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -195,7 +196,7 @@ public class NetworkEncoder extends NetworkObject {
         }
 
         // Use the player's selection if it still matches this grid, otherwise the first (registry-order) match.
-        final int index = Math.max(0, candidates.indexOf(selectedOutputs.get(blockMenu.getLocation())));
+        final int index = Math.max(0, findCandidateIndex(candidates, selectedOutputs.get(blockMenu.getLocation())));
         final ItemStack crafted = candidates.get(index);
 
         final ItemStack blueprintClone = StackUtils.getAsQuantity(blueprint, 1);
@@ -241,10 +242,26 @@ public class NetworkEncoder extends NetworkObject {
         }
 
         // indexOf is -1 when nothing (or a stale, non-matching output) is selected, so the first click shows option 1.
-        final int next = (candidates.indexOf(selectedOutputs.get(blockMenu.getLocation())) + 1) % candidates.size();
+        final int next = (findCandidateIndex(candidates, selectedOutputs.get(blockMenu.getLocation())) + 1) % candidates.size();
         final ItemStack selected = candidates.get(next);
         selectedOutputs.put(blockMenu.getLocation(), selected);
         showSelection(blockMenu, selected, next, candidates.size());
+    }
+
+
+    private static int findCandidateIndex(@Nonnull List<ItemStack> candidates, @Nullable ItemStack selected) {
+        if (selected == null) {
+            return -1;
+        }
+        for (int i = 0; i < candidates.size(); i++) {
+            final ItemStack candidate = candidates.get(i);
+            if (candidate != null
+                    && candidate.getAmount() == selected.getAmount()
+                    && StackUtils.itemsMatch(candidate, selected)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static void showSelection(@Nonnull BlockMenu blockMenu, @Nonnull ItemStack selected, int index, int total) {
