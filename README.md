@@ -97,3 +97,4 @@ This project is a sovereign fork maintained by [**JackStar6677-1**](https://gith
 - **Original Project:** Created by the upstream authors and the open-source community ([Upstream Repository](https://github.com/Slimefun)).
 - **DrakesCraft Optimizations:** Modernized for Paper/Purpur 1.21.11+, Java 21 LTS, high concurrency, asynchronous safety, and exploit/duplication prevention.
 - **License:** Distributed under the original **GPL-3.0-only** license terms. See the [LICENSE](LICENSE) file for complete details.
+- **Support this version:** [Ko-fi of Chagui68](https://ko-fi.com/chagui68)
