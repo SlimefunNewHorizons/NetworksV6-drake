@@ -1,0 +1,75 @@
+# Uploads the jar of a finished CI run to CurseForge, where it goes straight to review.
+#
+# This is the version of branch port-26x, for the Slimefun6 core. The one of branch main uploads the releases for
+# Slimefun4-Drake. It only runs by hand: a person chooses which tested build goes out.
+# It never runs on pull requests: a fork could change this file and read the token.
+# The page of the project (name, logo, description) can only be edited on https://authors.curseforge.com.
+# To try it: Actions > this workflow > Run workflow, on branch port-26x and with dry_run on.
+name: Publish to CurseForge
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the CI run (the last part of its address)
+        type: string
+        required: true
+      dry_run:
+        description: Check everything, upload nothing
+        type: boolean
+        default: true
+
+permissions:
+  actions: read
+  contents: read
+
+defaults:
+  run:
+    shell: bash # stops when any part of a pipe fails
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: 1464142
+      PLUGIN: NetworksV6
+      GAME_VERSIONS: '26.1 26.1.1 26.1.2 26.2'
+    steps:
+      - name: Get the jar of the CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run }}
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN" > run.json
+          # Only a jar that this repository built from its own code and that passed every test.
+          if ! jq -e '.name == "CI" and .event == "push" and .conclusion == "success" and .head_branch == "port-26x" and .head_repository.full_name == env.GH_REPO' run.json; then
+            echo "::error::Run $RUN is not a successful CI run of a push to port-26x"
+            exit 1
+          fi
+          gh run download "$RUN" --name plugin-jar --dir dist
+          jar=$(ls dist/*.jar)
+          mv "$jar" "dist/$PLUGIN-26.x-v${jar##*v}"
+          echo "JAR=$(ls dist/*.jar)" >> "$GITHUB_ENV"
+
+      - name: Upload it to CurseForge
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN_CHAGUI_EXCLUSIVE }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          api() { curl -sS --fail-with-body --max-time 300 -H "X-Api-Token: $CURSEFORGE_TOKEN" "https://minecraft.curseforge.com/api/$1" "${@:2}"; }
+          # Type 1 holds the Minecraft versions of Bukkit plugins.
+          api game/versions | jq '($ENV.GAME_VERSIONS | split(" ")) as $wanted
+            | map(select(.gameVersionTypeID == 1 and IN(.name; $wanted[])))
+            | if length == ($wanted | length) then map(.id) else error("CurseForge only knows \(map(.name))") end' > ids.json
+          jq --slurpfile ids ids.json '{
+              changelog: "Build of [\(.head_sha[0:7])](https://github.com/\($ENV.GITHUB_REPOSITORY)/commits/\(.head_sha)). For the [Slimefun6](https://www.curseforge.com/minecraft/bukkit-plugins/slimefun6) core on Java 25. It does not work with Slimefun4-Drake.",
+              changelogType: "markdown",
+              displayName: "\($ENV.JAR | ltrimstr("dist/") | rtrimstr(".jar")) for Slimefun6 (build \(.head_sha[0:7]))",
+              gameVersions: $ids[0],
+              releaseType: "beta",
+              relations: {projects: [{slug: "slimefun6", type: "requiredDependency"}]}
+            }' run.json > metadata.json
+          { echo "$JAR to project $PROJECT_ID, dry run: $DRY_RUN"; echo '```json'; cat metadata.json; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$DRY_RUN" = true ]; then exit 0; fi
+          api "projects/$PROJECT_ID/upload-file" -F 'metadata=<metadata.json' -F "file=@$JAR" | tee -a "$GITHUB_STEP_SUMMARY"
