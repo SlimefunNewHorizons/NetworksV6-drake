@@ -43,8 +43,8 @@ jobs:
         run: |
           gh api "repos/$GH_REPO/actions/runs/$RUN" > run.json
           # Only a jar that this repository built from its own code and that passed every test.
-          if ! jq -e '.name == "CI" and .event == "push" and .conclusion == "success" and .head_branch == "port-26x" and .head_repository.full_name == env.GH_REPO' run.json; then
-            echo "::error::Run $RUN is not a successful CI run of a push to port-26x"
+          if ! jq -e '.name == "CI" and (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success" and .head_branch == "port-26x" and .head_repository.full_name == env.GH_REPO' run.json; then
+            echo "::error::Run $RUN is not a successful CI run of branch port-26x"
             exit 1
           fi
           gh run download "$RUN" --name plugin-jar --dir dist
